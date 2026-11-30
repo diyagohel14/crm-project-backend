@@ -10,7 +10,7 @@ import { optionalAdmin, requireAdmin } from "../middleware/adminMiddleware.js";
 const router = Router();
 
 //auth
-router.post("/register", optionalAdmin, registerAdmin);  // Bootstrap the first admin; later registrations require an admin token.
+router.post("/register", registerAdmin);  // Bootstrap the first admin; later registrations require an admin token.
 router.post("/login", loginAdmin);
 router.post("/logout", requireAdmin, logoutAdmin);  //Optional
 

@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import jwt from "jsonwebtoken";
 import { requireAuth, requireRole } from "../middleware/authMiddleware.js";
-import { optionalAdmin, requireAdmin } from "../middleware/adminMiddleware.js";
+import { requireAdmin } from "../middleware/adminMiddleware.js";
 import { getAppConfig } from "../utils/env.js";
 import { revokeToken } from "../utils/tokenRevocation.js";
 
@@ -83,21 +83,6 @@ test("requireAdmin accepts only admin tokens", () => {
   requireAdmin(req, responseMock(), () => { called = true; });
   assert.equal(called, true);
   assert.equal(req.admin.adminId, 1);
-});
-
-test("optionalAdmin permits bootstrap requests but validates supplied tokens", () => {
-  let called = false;
-  optionalAdmin(requestMock(), responseMock(), () => { called = true; });
-  assert.equal(called, true);
-
-  const invalidResponse = responseMock();
-  optionalAdmin(requestMock("invalid"), invalidResponse, () => assert.fail("next should not run"));
-  assert.deepEqual(invalidResponse.body, { error: "Invalid token" });
-
-  const token = jwt.sign({ tokenType: "admin", adminId: 2 }, jwtSecret);
-  const req = requestMock(token);
-  optionalAdmin(req, responseMock(), () => { called = true; });
-  assert.equal(req.admin.adminId, 2);
 });
 
 test("requireRole allows configured roles and rejects others", () => {

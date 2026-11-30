@@ -71,3 +71,47 @@ test("procurement document series constants match the project flow", () => {
   assert.equal(DOCUMENT_TYPES.GRN, 18);
   assert.equal(DOCUMENT_TYPES.SITE_ISSUE, 19);
 });
+
+test("getAppConfig reads a Neon DATABASE_URL and turns SSL on", () => {
+  const keys = ["NODE_ENV", "DATABASE_URL", "PG_MAINTENANCE_URL", "PG_MAINTENANCE_DB", "DB_SSL", "SESSION_SECRET", "JWT_ACCESS_SECRET", "JWT_SECRET", "APP_ENCRYPTION_KEY",
+    "ADMIN_DB_HOST", "ADMIN_DB_NAME", "ADMIN_DB_USER", "ADMIN_DB_PASSWORD", "PG_MAINTENANCE_HOST", "PG_MAINTENANCE_USER", "PG_MAINTENANCE_PASSWORD"];
+  const previous = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
+
+  try {
+    for (const key of keys) delete process.env[key];
+    process.env.NODE_ENV = "production";
+    process.env.SESSION_SECRET = "s".repeat(40);
+    process.env.JWT_ACCESS_SECRET = "j".repeat(40);
+    process.env.APP_ENCRYPTION_KEY = "a".repeat(64);
+    process.env.DATABASE_URL = "postgresql://neon_user:p%40ss@ep-test-pooler.ap-southeast-1.aws.neon.tech/crm_backend_db?sslmode=require&channel_binding=require";
+
+    const config = getAppConfig();
+    assert.deepEqual(config.adminDb, {
+      host: "ep-test-pooler.ap-southeast-1.aws.neon.tech", port: 5432, name: "crm_backend_db", user: "neon_user", password: "p@ss",
+    });
+    assert.equal(config.maintenanceDb.host, "ep-test-pooler.ap-southeast-1.aws.neon.tech");
+    assert.equal(config.maintenanceDb.database, "crm_backend_db");
+    assert.deepEqual(config.dbSsl, { rejectUnauthorized: true });
+  } finally {
+    for (const key of keys) {
+      if (previous[key] === undefined) delete process.env[key];
+      else process.env[key] = previous[key];
+    }
+  }
+});
+
+test("getAppConfig keeps local Postgres without SSL", () => {
+  const keys = ["NODE_ENV", "DATABASE_URL", "PG_MAINTENANCE_URL", "DB_SSL", "ADMIN_DB_HOST", "PG_MAINTENANCE_HOST"];
+  const previous = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
+  try {
+    for (const key of keys) delete process.env[key];
+    const config = getAppConfig();
+    assert.equal(config.adminDb.host, "localhost");
+    assert.equal(config.dbSsl, false);
+  } finally {
+    for (const key of keys) {
+      if (previous[key] === undefined) delete process.env[key];
+      else process.env[key] = previous[key];
+    }
+  }
+});

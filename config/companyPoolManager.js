@@ -9,8 +9,16 @@
 import pg from "pg";
 import { adminPool } from "./adminDb.js";
 import { decrypt } from "../utils/crypto.js";
+import { getAppConfig } from "../utils/env.js";
 
 const { Pool } = pg;
+const config = getAppConfig();
+
+/** SSL for a tenant DB: same as the admin DB, and always on for Neon hosts. */
+function sslFor(host) {
+  if (config.dbSsl) return config.dbSsl;
+  return typeof host === "string" && host.endsWith(".neon.tech") ? { rejectUnauthorized: true } : false;
+}
 
 /** company_id -> pg.Pool */
 const poolCache = new Map();
@@ -49,7 +57,10 @@ export async function getCompanyPool(companyId) {
     database: company.db_name,
     user: decrypt(company.db_username),
     password: decrypt(company.db_password),
+    ssl: sslFor(company.db_host),
     max: 5,
+    idleTimeoutMillis: 30000,
+    connectionTimeoutMillis: 15000,
   });
 
   pool.on("error", (err) => {

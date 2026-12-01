@@ -309,6 +309,7 @@ CREATE TABLE IF NOT EXISTS payment_terms (
     payment_term_id   SERIAL PRIMARY KEY,
     term_name         VARCHAR(100) NOT NULL,           -- e.g. Net 30, Due on Receipt
     days              INTEGER,                          -- number of credit days
+    description       TEXT,
     status            VARCHAR(20) DEFAULT 'active' CHECK (status IN ('active', 'inactive')),
     is_deleted        BOOLEAN DEFAULT FALSE,
     company_id        INTEGER,                          -- from session (admin DB ref, not a local FK)
@@ -410,6 +411,7 @@ CREATE TABLE IF NOT EXISTS cr_dr_reason_mst (
     reason_id     SERIAL PRIMARY KEY,
     form_type     VARCHAR(10) CHECK (form_type IN ('credit', 'debit')),
     reason_name   VARCHAR(100) NOT NULL,
+    description   TEXT,
     status        VARCHAR(20) DEFAULT 'active' CHECK (status IN ('active', 'inactive')),
     is_deleted    BOOLEAN DEFAULT FALSE,
     created_at    TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
@@ -583,6 +585,8 @@ CREATE TABLE IF NOT EXISTS user_permissions (
 CREATE TABLE IF NOT EXISTS branch_mst (
     branch_id     SERIAL PRIMARY KEY,
     branch_name   VARCHAR(100) NOT NULL,
+    branch_code   VARCHAR(20) UNIQUE,
+    address       VARCHAR(255),
     city_id       INTEGER REFERENCES city_mst(city_id),
     status        VARCHAR(20) DEFAULT 'active' CHECK (status IN ('active', 'inactive')),
     is_deleted    BOOLEAN DEFAULT FALSE,
@@ -594,6 +598,7 @@ CREATE TABLE IF NOT EXISTS designations (
     designation_id     SERIAL PRIMARY KEY,
     designation_name   VARCHAR(100) NOT NULL,
     department_id      INTEGER REFERENCES departments(department_id),
+    description         TEXT,
     status              VARCHAR(20) DEFAULT 'active' CHECK (status IN ('active', 'inactive')),
     is_deleted           BOOLEAN DEFAULT FALSE
 );

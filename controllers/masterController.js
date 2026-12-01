@@ -1768,14 +1768,14 @@ export async function viewDepartmentList(req, res) {
 }
 
 export async function createDepartment(req, res) {
-    const { department_name } = req.body;
+    const { department_name, description } = req.body;
     const { companyId, userId, roleId } = req.user;
     const companyPool = await getCompanyPool(companyId);
     const { ipAddress, deviceInfo } = getRequestInfo(req);
     try {
         const result = await companyPool.query(
-            `INSERT INTO departments(department_name, user_id, company_id) VALUES ($1, $2, $3) RETURNING *`,
-            [department_name, userId, companyId]
+            `INSERT INTO departments(department_name, description, user_id, company_id) VALUES ($1, $2, $3, $4) RETURNING *`,
+            [department_name, description, userId, companyId]
         );
         await logAudit(companyPool, {
             module_name: "Department Master", page_name: "Department Create", table_name: "departments",
@@ -1808,15 +1808,15 @@ export async function viewDepartment(req, res) {
 }
 
 export async function updateDepartment(req, res) {
-    const { department_name } = req.body;
+    const { department_name, description } = req.body;
     const { departmentId } = req.params;
     const { companyId, userId, roleId } = req.user;
     const companyPool = await getCompanyPool(companyId);
     const { ipAddress, deviceInfo } = getRequestInfo(req);
     try {
         const result = await companyPool.query(
-            `UPDATE departments SET department_name=$1 WHERE department_id=$2 and is_deleted=FALSE AND company_id=$3 RETURNING *`,
-            [department_name, departmentId, companyId]
+            `UPDATE departments SET department_name=$1, description=$2 WHERE department_id=$3 and is_deleted=FALSE AND company_id=$4 RETURNING *`,
+            [department_name, description, departmentId, companyId]
         );
         if (result.rows.length === 0) return res.status(404).json({ error: "Department not found" });
         await logAudit(companyPool, {

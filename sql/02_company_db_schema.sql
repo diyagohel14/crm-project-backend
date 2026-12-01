@@ -473,6 +473,7 @@ CREATE TABLE IF NOT EXISTS role_permissions (
 CREATE TABLE IF NOT EXISTS departments (
     department_id     SERIAL PRIMARY KEY,
     department_name   VARCHAR(100) NOT NULL,
+    description       TEXT,
     is_deleted        BOOLEAN DEFAULT FALSE,
     created_at        TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     user_id           INTEGER,

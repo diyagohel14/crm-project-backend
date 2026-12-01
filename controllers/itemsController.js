@@ -9,11 +9,9 @@ import { getNextSeries } from "../services/seriesService.js";
 
 ///////////////Item Masters Module Start///////////////
 export async function viewItemsTypes(req, res) {
-    const { companyId, userId, roleId, financialYearId } = req.user;
+    const { companyId } = req.user;
     const { itemTypesId } = req.params;
     const companyPool = await getCompanyPool(companyId);
-    const client = await companyPool.connect();
-    const { ipAddress, deviceInfo } = getRequestInfo(req);
     let result;
 
     try {
@@ -198,13 +196,11 @@ export async function deleteItemsTypes(req, res) {
 
 //item category
 export async function getItemsCategories(req, res) {
-    const { companyId, userId, roleId, financialYearId } = req.user
+    const { companyId } = req.user
     const companyPool = await getCompanyPool(companyId);
-    const client = await companyPool.connect();
-    const { ipAddress, deviceInfo } = getRequestInfo(req);
 
     try {
-        const result = await client.query(
+        const result = await companyPool.query(
             `SELECT * FROM item_categories WHERE company_id = $1 AND is_deleted = FALSE ORDER BY category_name ASC`,
             [companyId]
         );
@@ -216,13 +212,11 @@ export async function getItemsCategories(req, res) {
     }
 }
 export async function getItemsParentCategories(req, res) {
-    const { companyId, userId, roleId, financialYearId } = req.user
+    const { companyId } = req.user
     const companyPool = await getCompanyPool(companyId);
-    const client = await companyPool.connect();
-    const { ipAddress, deviceInfo } = getRequestInfo(req);
 
     try {
-        const result = await client.query(
+        const result = await companyPool.query(
             `SELECT * FROM item_categories
             WHERE company_id = $1 AND parent_category_id IS NULL AND status = 'active' AND is_deleted = FALSE
             ORDER BY category_name ASC`,
@@ -238,14 +232,12 @@ export async function getItemsParentCategories(req, res) {
     }
 }
 export async function getItemsSubCategories(req, res) {
-    const { companyId, userId, roleId, financialYearId } = req.user;
+    const { companyId } = req.user;
     const { itemCategoryId } = req.params;
     const companyPool = await getCompanyPool(companyId);
-    const client = await companyPool.connect();
-    const { ipAddress, deviceInfo } = getRequestInfo(req);
 
     try {
-        const result = await client.query(
+        const result = await companyPool.query(
             `SELECT * FROM item_categories
             WHERE parent_category_id = $1 AND company_id = $2 AND is_deleted = FALSE ORDER BY category_name ASC
             `,
@@ -261,15 +253,13 @@ export async function getItemsSubCategories(req, res) {
     }
 }
 export async function getItemsCategoryById(req, res) {
-    const { companyId, userId, roleId, financialYearId } = req.user
+    const { companyId } = req.user
     const { itemCategoryId } = req.params;
     const companyPool = await getCompanyPool(companyId);
-    const client = await companyPool.connect();
-    const { ipAddress, deviceInfo } = getRequestInfo(req);
 
     try {
 
-        const result = await client.query(
+        const result = await companyPool.query(
             `SELECT c.*, p.category_name AS parent_category_name
             FROM item_categories c
             LEFT JOIN item_categories p ON p.category_id = c.parent_category_id
@@ -525,22 +515,20 @@ export async function deleteItemsCategory(req, res) {
 export async function viewItems(req, res) {
     // console.log("[SESS]", req.session.user);
     // console.log("[user]", req.user);
-    const { companyId, userId, roleId, financialYearId } = req.user
+    const { companyId } = req.user
     const { itemsId } = req.params;
     const companyPool = await getCompanyPool(companyId);
-    const client = await companyPool.connect();
-    const { ipAddress, deviceInfo } = getRequestInfo(req);
     let result;
 
     try {
 
         if (itemsId) {
-            result = await client.query(
+            result = await companyPool.query(
                 `SELECT * FROM tbl_items WHERE company_id=$1 AND is_deleted = FALSE AND item_id = $2`,
                 [companyId, itemsId]
             );
         } else {
-            result = await client.query(
+            result = await companyPool.query(
                 `SELECT * FROM tbl_items WHERE company_id=$1 AND is_deleted = FALSE`,
                 [companyId]
             );

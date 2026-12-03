@@ -295,29 +295,31 @@ export async function createProject(req, res) {
         });
         const projectCode = seriesResult.series;
 
-        const soRes = await client.query(
-            `SELECT * FROM tbl_sales_order WHERE sales_order_id = $1 AND company_id = $2 AND is_deleted = FALSE FOR UPDATE`,
-            [payload.sales_order_id, companyId]
-        );
-        if (soRes.rows.length === 0) {
-            await client.query("ROLLBACK");
-            return res.status(404).json({ success: false, message: "Sales Order not found" });
-        }
-        const salesOrder = soRes.rows[0];
-
-        if (salesOrder.project_id) {
-            await client.query("ROLLBACK");
-            return res.status(400).json({ success: false, message: "A project already exists for this Sales Order", project_id: salesOrder.project_id });
-        }
-        if (!["approved", "confirmed"].includes(String(salesOrder.status || "").toLowerCase())) {
-            await client.query("ROLLBACK");
-            return res.status(400).json({ success: false, message: `Sales Order must be approved/confirmed before creating a project (current status: '${salesOrder.status}')` });
-        }
-
-        if (payload.quotation_id !== undefined && payload.quotation_id !== null && String(payload.quotation_id).trim() !== "") {
-            if(payload.quotation_id !== soRes.rows[0].quotation_id){
+        if (payload.sales_order_id !== undefined && payload.sales_order_id !== null && String(payload.sales_order_id).trim() !== "") {
+            const soRes = await client.query(
+                `SELECT * FROM tbl_sales_order WHERE sales_order_id = $1 AND company_id = $2 AND is_deleted = FALSE FOR UPDATE`,
+                [payload.sales_order_id, companyId]
+            );
+            if (soRes.rows.length === 0) {
                 await client.query("ROLLBACK");
-                return res.status(400).json({ success: false, message: `Selected Quotation are not match with SalesOrder's Quotation` })
+                return res.status(404).json({ success: false, message: "Sales Order not found" });
+            }
+            const salesOrder = soRes.rows[0];
+
+            if (salesOrder.project_id) {
+                await client.query("ROLLBACK");
+                return res.status(400).json({ success: false, message: "A project already exists for this Sales Order", project_id: salesOrder.project_id });
+            }
+            if (!["approved", "confirmed"].includes(String(salesOrder.status || "").toLowerCase())) {
+                await client.query("ROLLBACK");
+                return res.status(400).json({ success: false, message: `Sales Order must be approved/confirmed before creating a project (current status: '${salesOrder.status}')` });
+            }
+
+            if (payload.quotation_id !== undefined && payload.quotation_id !== null && String(payload.quotation_id).trim() !== "") {
+                if(payload.quotation_id !== soRes.rows[0].quotation_id){
+                    await client.query("ROLLBACK");
+                    return res.status(400).json({ success: false, message: `Selected Quotation are not match with SalesOrder's Quotation` })
+                }
             }
         }
 

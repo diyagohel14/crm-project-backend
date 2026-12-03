@@ -4,6 +4,7 @@ import { buildEffectivePermissionSummary, hasPermission } from "../services/perm
 import jwt from "jsonwebtoken";
 import { getAppConfig } from "../utils/env.js";
 import { isTokenRevoked } from "../utils/tokenRevocation.js";
+import { touchAuthSession } from "../services/authSessionService.js";
 
 const config = getAppConfig();
 
@@ -30,6 +31,15 @@ export async function requireAuth(req, res, next) {
   if (!Number.isInteger(req.user.userId) || req.user.userId <= 0
       || !Number.isInteger(req.user.companyId) || req.user.companyId <= 0) {
     return res.status(401).json({ error: "Invalid token" });
+  }
+
+  try {
+    if (!await touchAuthSession(req.user.jti, "company")) {
+      return res.status(401).json({ error: "Session expired due to inactivity" });
+    }
+  } catch (err) {
+    console.error("[requireAuth] failed to verify active session", err);
+    return res.status(503).json({ error: "Unable to verify login session" });
   }
 
   try {

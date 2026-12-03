@@ -139,7 +139,7 @@ export function getAppConfig() {
   return {
     sessionSecret: process.env.SESSION_SECRET || DEFAULTS.sessionSecret,
     jwtSecret: process.env.JWT_ACCESS_SECRET || process.env.JWT_SECRET || DEFAULTS.jwtSecret,
-    jwtAccessExpires: process.env.JWT_ACCESS_EXPIRES || "15m",
+    jwtIdleTimeout: process.env.JWT_IDLE_TIMEOUT || "5m",
     appEncryptionKey,
     adminDb,
     maintenanceDb,

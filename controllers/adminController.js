@@ -6,7 +6,7 @@ import { getCompanyPool, evictCompanyPool } from "../config/companyPoolManager.j
 import { buildCompanyDbName, quoteIdent } from "../utils/dbIdentifier.js";
 import { getAppConfig } from "../utils/env.js";
 import { randomUUID } from "node:crypto";
-import { revokeToken } from "../utils/tokenRevocation.js";
+import { createAuthSession, endAuthSession } from "../services/authSessionService.js";
 import { getRequestInfo } from "../utils/crypto.js";
 import jwt from "jsonwebtoken";
 import pg from "pg";
@@ -97,6 +97,7 @@ export async function loginAdmin(req, res) {
       return res.status(401).json({ error: "Invalid Password" });
     }
 
+    const sessionId = randomUUID();
     const token = jwt.sign(
       {
         tokenType: "admin",
@@ -104,8 +105,15 @@ export async function loginAdmin(req, res) {
         email: admin.email,
       },
       config.jwtSecret,
-      { expiresIn: "7d", jwtid: randomUUID() }
+      { jwtid: sessionId }
     );
+
+    await createAuthSession({
+      sessionId,
+      userId: admin.admin_id,
+      companyId: null,
+      tokenType: "admin",
+    });
 
     const update = await adminPool.query(
       `UPDATE admins SET last_login = now() WHERE admin_id = $1`,
@@ -139,7 +147,7 @@ export async function loginAdmin(req, res) {
 }
 
 export async function logoutAdmin(req, res) {
-  revokeToken(req.admin.jti, req.admin.exp);
+  await endAuthSession(req.admin.jti, "admin");
   return res.json({ message: "Logged out" });
 }
 

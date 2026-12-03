@@ -9,7 +9,7 @@ import { DOCUMENT_TYPES } from "../constants/documentTypes.js";
 import jwt from "jsonwebtoken";
 import { randomUUID } from "node:crypto";
 import { getAppConfig } from "../utils/env.js";
-import { revokeToken } from "../utils/tokenRevocation.js";
+import { createAuthSession, endAuthSession } from "../services/authSessionService.js";
 import { buildSetClause } from "../services/crmService.js";
 
 const config = getAppConfig();
@@ -40,15 +40,22 @@ export async function loginController(req, res) {
     };
     // req.session.users = user;
     
+    const sessionId = randomUUID();
     const token = jwt.sign({
       userId: user.userId,
       companyId: user.companyId,
       roleId: user.roleId,
       financialYearId: user.financialYearId,
     }, config.jwtSecret, {
-      expiresIn: config.jwtAccessExpires,
       subject: String(user.userId),
-      jwtid: randomUUID(),
+      jwtid: sessionId,
+    });
+
+    await createAuthSession({
+      sessionId,
+      userId: user.userId,
+      companyId: user.companyId,
+      tokenType: "company",
     });
 
     return res.json({ message: "Login successful", token, user });
@@ -61,8 +68,8 @@ export async function loginController(req, res) {
   }
 }
 
-export function logoutController(req, res) {
-  revokeToken(req.user.jti, req.user.exp);
+export async function logoutController(req, res) {
+  await endAuthSession(req.user.jti, "company");
   return res.json({ message: "Logged out" });
 }
 

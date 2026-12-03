@@ -119,7 +119,7 @@ cp .env.example .env    # fill in real values
 1. Create the admin database and run `sql/01_admin_master_db.sql` against it
    (via pgAdmin4, as your README already describes). Re-run this idempotent
    script after updating the backend to create the `auth_sessions` table.
-   Set `JWT_IDLE_TIMEOUT=5m` in `.env` to log a session out after five minutes
+   Set `JWT_IDLE_TIMEOUT30m` in `.env` to log a session out after five minutes
    without an authenticated API request.
 2. Make sure the Postgres user in `.env` (`PG_MAINTENANCE_USER`) has
    `CREATEDB` privilege — it's the one that runs `CREATE DATABASE` for

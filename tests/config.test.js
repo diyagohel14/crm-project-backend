@@ -17,7 +17,7 @@ test("getAppConfig provides safe defaults when env values are missing", () => {
     const config = getAppConfig();
     assert.equal(config.sessionSecret, "25aff6c7be813d87809545b5be1c27c2");
     assert.equal(config.jwtSecret, "c9468946393742e073e6a9ccf5858c09f06696d11588bce5fd521d72c2c0b4dc");
-    assert.equal(config.jwtIdleTimeout, "5m");
+    assert.equal(config.jwtIdleTimeout, "30m");
     assert.match(config.appEncryptionKey, /^[a-f0-9]{64}$/);
   } finally {
     process.env = previousEnv;

@@ -43,6 +43,7 @@ export async function createItemsTypes(req, res) {
         await client.query('BEGIN');
 
         if (!item_type_name || !item_type_name.trim()) {
+            await client.query('ROLLBACK');
             return res.status(400).json({ success: false, message: "Item Type name is required" });
         }
 
@@ -52,6 +53,7 @@ export async function createItemsTypes(req, res) {
         );
 
         if (existingType.rows.length !== 0) {
+            await client.query('ROLLBACK');
             return res.status(404).json({ success: false, error: `${item_type_name} Type Already Exists` });
         }
 
@@ -100,6 +102,7 @@ export async function updateItemsTypes(req, res) {
         await client.query('BEGIN');
 
         if (!item_type_name || !item_type_name.trim()) {
+            await client.query('ROLLBACK');
             return res.status(400).json({ success: false, message: "Item Type name is required" });
         }
 
@@ -109,6 +112,7 @@ export async function updateItemsTypes(req, res) {
         );
 
         if (existingType.rows.length !== 0) {
+            await client.query('ROLLBACK');
             return res.status(404).json({ success: false, error: `${item_type_name} Type Already Exists` });
         }
 
@@ -133,6 +137,7 @@ export async function updateItemsTypes(req, res) {
                 company_id: companyId
             });
         } else {
+            await client.query('ROLLBACK');
             return res.status(400).json({ success: false, message: "Item Type Not Found!!!" })
         }
 
@@ -291,6 +296,7 @@ export async function createItemsCategory(req, res) {
         await client.query('BEGIN');
 
         if (!category_name || !category_name.trim()) {
+            await client.query('ROLLBACK');
             return res.status(400).json({ success: false, message: "Category name is required" });
         }
 
@@ -302,6 +308,7 @@ export async function createItemsCategory(req, res) {
             );
 
             if (parentResult.rows.length === 0) {
+                await client.query('ROLLBACK');
                 return res.status(400).json({ success: false, message: "Parent category not found" });
             }
         }
@@ -314,6 +321,7 @@ export async function createItemsCategory(req, res) {
         );
 
         if (duplicateResult.rows.length > 0) {
+            await client.query('ROLLBACK');
             return res.status(409).json({ success: false, message: "Category already exists" });
         }
 
@@ -365,6 +373,7 @@ export async function updateItemsCategory(req, res) {
         await client.query('BEGIN');
 
         if (!category_name || !category_name.trim()) {
+            await client.query('ROLLBACK');
             return res.status(400).json({ success: false, message: "Category name is required" });
         }
 
@@ -376,11 +385,13 @@ export async function updateItemsCategory(req, res) {
         );
 
         if (categoryResult.rows.length === 0) {
+            await client.query('ROLLBACK');
             return res.status(404).json({ success: false, message: "Category not found" });
         }
 
         // Category cannot be its own parent
         if (parent_category_id && Number(parent_category_id) === Number(itemCategoryId)) {
+            await client.query('ROLLBACK');
             return res.status(400).json({ success: false, message: "Category cannot be its own parent" });
         }
 
@@ -393,6 +404,7 @@ export async function updateItemsCategory(req, res) {
             );
 
             if (parentResult.rows.length === 0) {
+                await client.query('ROLLBACK');
                 return res.status(400).json({ success: false, message: "Parent category not found" });
             }
         }
@@ -405,11 +417,12 @@ export async function updateItemsCategory(req, res) {
         );
 
         if (duplicateResult.rows.length > 0) {
+            await client.query('ROLLBACK');
             return res.status(409).json({ success: false, message: "Category already exists" });
         }
 
         const result = await client.query(
-            `UPDATE item_categories SET category_name=$1, parent_category_id=$2, status=$3 WHERE category_id=$4 AND company_id = $2 AND is_deleted = FALSE RETURNING *`,
+            `UPDATE item_categories SET category_name=$1, parent_category_id=$2, status=$3 WHERE category_id=$4 AND company_id = $5 AND is_deleted = FALSE RETURNING *`,
             [category_name.trim(), parent_category_id, status, itemCategoryId, companyId]
         );
 
@@ -460,6 +473,7 @@ export async function deleteItemsCategory(req, res) {
         );
 
         if (categoryResult.rows.length === 0) {
+            await client.query('ROLLBACK');
             return res.status(404).json({ success: false, message: "Category not found" });
         }
 
@@ -470,6 +484,7 @@ export async function deleteItemsCategory(req, res) {
         );
 
         if (childResult.rows.length > 0) {
+            await client.query('ROLLBACK');
             return res.status(400).json({ success: false, message: "Cannot delete category because it has sub-categories" });
         }
 
@@ -558,15 +573,9 @@ export async function createItems(req, res) {
         const itemsData = { ...req.body };
 
         if (!itemsData.item_name || !itemsData.item_type || !itemsData.unit_id || !itemsData.conv_unit_id ) {
+            await client.query('ROLLBACK');
             return res.status(400).json({ success: false, message: "Item name, type, and details are required" });
         }
-
-        const itemSeriesResult = await getNextSeries(companyPool, {
-            documentTypeId: DOCUMENT_TYPES.ITEM,
-            companyId,
-            userId,
-            financialYearId
-        });
 
         const existingItem = await client.query(
             `SELECT item_id, item_code, item_name FROM tbl_items WHERE is_deleted=FALSE AND company_id = $1 AND LOWER(item_name) = LOWER($2)`,
@@ -574,8 +583,18 @@ export async function createItems(req, res) {
         );
 
         if (existingItem.rows.length > 0) {
+            await client.query('ROLLBACK');
             return res.status(409).json({ success: false, message: "Item already exists" });
         }
+
+        // Take the item code inside this transaction, so a failed create does not use up a number.
+        const itemSeriesResult = await getNextSeries(companyPool, {
+            documentTypeId: DOCUMENT_TYPES.ITEM,
+            companyId,
+            userId,
+            financialYearId,
+            client,
+        });
 
         const query = `INSERT INTO tbl_items 
         (item_code, item_name, item_description, item_specification, item_type, item_perent_category, item_category, hsn_code, 
@@ -660,6 +679,7 @@ export async function updateItems(req, res) {
         );
 
         if (existingItem.rows.length > 0) {
+            await client.query('ROLLBACK');
             return res.status(409).json({ success: false, message: "Item already exists", data: existingItem.rows });
         }
 

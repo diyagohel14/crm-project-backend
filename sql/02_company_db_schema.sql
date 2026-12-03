@@ -2026,6 +2026,7 @@ CREATE TABLE IF NOT EXISTS tbl_lead (
     industry_id          INTEGER REFERENCES industries(industry_id),
     lead_source_id       INTEGER REFERENCES lead_sources(lead_source_id),
     referred_by          VARCHAR(255),
+    address_line1        VARCHAR(255),
     address_line2        VARCHAR(255),
     city_id              INTEGER REFERENCES city_mst(city_id),
     state_id             INTEGER REFERENCES state_mst(state_id),

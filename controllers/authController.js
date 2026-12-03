@@ -9,7 +9,7 @@ import { DOCUMENT_TYPES } from "../constants/documentTypes.js";
 import jwt from "jsonwebtoken";
 import { randomUUID } from "node:crypto";
 import { getAppConfig } from "../utils/env.js";
-import { createAuthSession, endAuthSession } from "../services/authSessionService.js";
+import { createAuthSession, endAuthSession, endUserSessions } from "../services/authSessionService.js";
 import { buildSetClause } from "../services/crmService.js";
 
 const config = getAppConfig();
@@ -416,9 +416,15 @@ export async function updateSubUser(req, res) {
     // Only touch the Admin DB routing row once the tenant-DB transaction
     // has actually committed - avoids the two DBs disagreeing if the
     // tenant update rolls back.
+    // phone is synced too: login by phone resolves the tenant through global_users.
     await adminPool
-      .query(`UPDATE global_users SET status = $1 WHERE email = $2`, [status ?? "active", old_email])
+      .query(`UPDATE global_users SET status = $1, phone = $2 WHERE email = $3`, [status ?? "active", phone, old_email])
       .catch((e) => console.error("[updateSubUser] failed to sync global_users status", e));
+
+    if ((status ?? "active") !== "active") {
+      await endUserSessions(Number(userId), companyId)
+        .catch((e) => console.error("[updateSubUser] failed to end sessions", e));
+    }
 
     return res.json({ message: "Sub-user updated", user: updateResult.rows[0] });
 
@@ -448,10 +454,24 @@ export async function deleteSubUser(req, res) {
     //   [userId, companyId]
     // );
 
-    const deleteResult = await client.query(
-      `DELETE FROM users WHERE user_id = $1 AND company_id = $2 RETURNING *;`,
-      [userId, companyId]
-    )
+    // Hard delete when nothing references the user; a user who has ever logged in
+    // or touched a document is referenced by audit/login logs (FK, error 23503),
+    // so fall back to a soft delete instead of failing.
+    let deleteResult;
+    await client.query("SAVEPOINT delete_user");
+    try {
+      deleteResult = await client.query(
+        `DELETE FROM users WHERE user_id = $1 AND company_id = $2 RETURNING *;`,
+        [userId, companyId]
+      );
+    } catch (err) {
+      if (err.code !== "23503") throw err;
+      await client.query("ROLLBACK TO SAVEPOINT delete_user");
+      deleteResult = await client.query(
+        `UPDATE users SET is_deleted = TRUE, status = 'inactive', updated_at = NOW() WHERE user_id = $1 AND company_id = $2 AND is_deleted = FALSE RETURNING *`,
+        [userId, companyId]
+      );
+    }
     if (deleteResult.rows.length === 0) {
       await client.query("ROLLBACK");
       return res.status(404).json({ error: "Sub-user not found" });
@@ -480,6 +500,8 @@ export async function deleteSubUser(req, res) {
       .query(`DELETE FROM global_users WHERE email = $1`, [deleteResult.rows[0].email])
       // .query(`UPDATE global_users SET is_deleted = TRUE, status = 'inactive' WHERE email = $1`, [deleteResult.rows[0].email])
       .catch((e) => console.error("[deleteSubUser] failed to sync global_users", e));
+    await endUserSessions(deleteResult.rows[0].user_id, companyId)
+      .catch((e) => console.error("[deleteSubUser] failed to end sessions", e));
 
     return res.json({ message: "Sub-user deleted", user: deleteResult.rows[0] });
 
@@ -520,6 +542,9 @@ export async function changePassword(req, res) {
       passwordHash,
       req.user.userId,
     ]);
+    // Sign out every other device; the session making this request stays logged in.
+    await endUserSessions(req.user.userId, companyId, { exceptSessionId: req.user.jti ?? null })
+      .catch((e) => console.error("[changePassword] failed to end other sessions", e));
     res.json({ message: "Password updated" });
   } catch (err) {
     console.error(err);

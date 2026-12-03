@@ -47,8 +47,8 @@ export async function getCompanyPool(companyId) {
     throw new Error(`Company ${companyId} is not active (status=${company.status})`);
   }
 
-  if (poolCache.has(companyId)) {
-    return poolCache.get(companyId);
+  if (poolCache.has(Number(companyId))) {
+    return poolCache.get(Number(companyId));
   }
 
   const pool = new Pool({
@@ -67,15 +67,15 @@ export async function getCompanyPool(companyId) {
     console.error(`[companyPool:${companyId}] Unexpected error on idle client`, err);
   });
 
-  poolCache.set(companyId, pool);
+  poolCache.set(Number(companyId), pool);
   return pool;
 }
 
 /** Call this if a company's credentials change or it's suspended, so stale pools aren't reused. */
 export async function evictCompanyPool(companyId) {
-  const pool = poolCache.get(companyId);
+  const pool = poolCache.get(Number(companyId));
   if (pool) {
     await pool.end();
-    poolCache.delete(companyId);
+    poolCache.delete(Number(companyId));
   }
 }

@@ -37,7 +37,7 @@ async function withSessionRows(rows, callback) {
   const originalQuery = adminPool.query;
   adminPool.query = async (query, values) => {
     assert.match(query, /UPDATE auth_sessions/);
-    assert.equal(values[2], "5m");
+    assert.equal(values[2], "30m");
     return { rows };
   };
   try {

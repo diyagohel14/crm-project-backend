@@ -3,7 +3,7 @@
 // Excel import / export for the Item master.
 //   GET  /api/items/items/export            all items as .xlsx (re-importable)
 //   GET  /api/items/items/import/template   empty .xlsx with dropdowns + instructions
-//   POST /api/items/items/import            multipart field "file" (.xlsx)
+//   POST /api/items/items/import            multipart field "file" (.xlsx or .csv)
 //        ?dryRun=true      validate only, save nothing (preview)
 //        ?skipInvalid=true save the valid rows, report the invalid ones
 //        default           all or nothing: any invalid row -> 422 and nothing is saved
@@ -143,16 +143,16 @@ export async function importItems(req, res) {
   const skipInvalid = isTrue(req.query.skipInvalid ?? req.body?.skipInvalid);
 
   if (!req.file) {
-    return res.status(400).json({ success: false, error: "Upload the Excel file in a form field named 'file'" });
+    return res.status(400).json({ success: false, error: "Upload the Excel (.xlsx) or CSV (.csv) file in a form field named 'file'" });
   }
 
   let parsed;
   try {
-    parsed = await parseItemWorkbook(req.file.buffer);
+    parsed = await parseItemWorkbook(req.file.buffer, { fileName: req.file.originalname });
   } catch (err) {
     if (err.status === 400) return res.status(400).json({ success: false, error: err.message });
     console.error("[importItems] parse", err);
-    return res.status(500).json({ success: false, error: "Failed to read the Excel file", details: err.message });
+    return res.status(500).json({ success: false, error: "Failed to read the uploaded file", details: err.message });
   }
 
   const warnings = parsed.unknownHeaders.map((h) => `Column '${h}' is not recognised and was ignored`);

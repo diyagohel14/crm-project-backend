@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import ExcelJS from "exceljs";
 
 import {
-  ITEM_COLUMNS, MAX_IMPORT_ROWS, buildItemWorkbook, buildLookups, cellToValue, parseItemWorkbook, validateItemRows,
+  ITEM_COLUMNS, MAX_IMPORT_ROWS, buildItemWorkbook, buildLookups, cellToValue, parseCsvText, parseItemWorkbook, validateItemRows,
 } from "../services/itemImportExportService.js";
 import { getNextSeriesBatch } from "../services/seriesService.js";
 
@@ -160,7 +160,7 @@ async function workbookWith(rows, headers = ["Item Name", "Item Type", "Unit", "
 }
 
 test("parser rejects non-xlsx, missing headers and repeated columns; ignores blank rows and unknown columns", async () => {
-  await assert.rejects(parseItemWorkbook(Buffer.from("name,type\nA,B")), { status: 400, message: /Only Excel \.xlsx/ });
+  await assert.rejects(parseItemWorkbook(Buffer.from("name,type\nA,B"), { fileName: "items.txt" }), { status: 400, message: /Only Excel \(\.xlsx\) and CSV/ });
   await assert.rejects(parseItemWorkbook(Buffer.from([0x50, 0x4b, 0x03, 0x04, 1, 2, 3])), { status: 400, message: /could not be read/ });
   await assert.rejects(parseItemWorkbook(await workbookWith([["A"]], ["Item Name", "Unit"])), { status: 400, message: /missing.*Item Type, Conversion Unit/ });
   await assert.rejects(parseItemWorkbook(await workbookWith([["A"]], ["Item Name", "item name", "Item Type", "Unit", "Conversion Unit"])), { status: 400, message: /more than once/ });
@@ -193,4 +193,43 @@ test("getNextSeriesBatch reserves consecutive codes in the caller's transaction"
   assert.deepEqual(codes, ["ITM00042", "ITM00043", "ITM00044"]);
   assert.deepEqual(calls.at(-1)[1], [2, 9]); // two more numbers after the first
   await assert.rejects(getNextSeriesBatch(null, { documentTypeId: 3, companyId: 1, userId: 2 }, 3), /requires opts.client/);
+});
+
+test("CSV parser handles quotes, embedded commas/newlines, CRLF and semicolon files", () => {
+  assert.deepEqual(parseCsvText('a,b,c\r\n"x, y","say ""hi""","line1\nline2"\r\n'), [
+    ["a", "b", "c"], ["x, y", 'say "hi"', "line1\nline2"],
+  ]);
+  assert.deepEqual(parseCsvText("Item Name;Unit\nBolt;PCS"), [["Item Name", "Unit"], ["Bolt", "PCS"]]);
+  assert.deepEqual(parseCsvText("a\tb\n1\t2"), [["a", "b"], ["1", "2"]]);
+  assert.throws(() => parseCsvText('a,b\n"open,1'), { status: 400, message: /never closed/ });
+});
+
+test("a CSV file imports through the same validation as .xlsx", async () => {
+  const csv = "﻿Item Code,Item Name *,Item Type,Category,Sub Category,Unit,Conversion Unit,Sales Rate,HSN Code,Status\r\n"
+    + ",\"Widget, large\",Raw Material,Electrical,Cables,PCS,BOX,\"1,250.50\",0085,Active\r\n"
+    + ",,,,,,,,,\r\n"
+    + "ITM00001,Copper Wire,Raw Material,,,PCS,PCS,10,,\r\n";
+  const parsed = await parseItemWorkbook(Buffer.from(csv, "utf8"), { fileName: "Items.CSV" });
+  assert.equal(parsed.format, "csv");
+  assert.deepEqual(parsed.rows.map((r) => r.rowNumber), [2, 4]);
+  const { creates, updates, errors } = validateItemRows(parsed.rows, lookups, { presentKeys: parsed.presentKeys });
+  assert.deepEqual(errors, []);
+  assert.equal(creates[0].item_name, "Widget, large");
+  assert.equal(creates[0].hsn_code, "0085"); // leading zeros kept: CSV values stay text
+  assert.equal(creates[0].sales_rate, 1250.5);
+  assert.equal(creates[0].item_category, 11);
+  assert.equal(updates[0].item_id, 100);
+});
+
+test("CSV saved by Excel in the Windows code page keeps accented names", async () => {
+  const bytes = Buffer.from("Item Name,Item Type,Unit,Conversion Unit\r\nCaf\xe9 Bracket,Raw Material,PCS,PCS\r\n", "latin1");
+  const parsed = await parseItemWorkbook(bytes, { fileName: "items.csv" });
+  assert.equal(parsed.rows[0].values.item_name, "Café Bracket");
+});
+
+test("legacy .xls and binary data posing as .csv are refused with advice", async () => {
+  const xls = Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1, 0, 0]);
+  await assert.rejects(parseItemWorkbook(xls, { fileName: "items.xls" }), { status: 400, message: /97-2003 \(\.xls\)/ });
+  await assert.rejects(parseItemWorkbook(Buffer.from([0x41, 0x00, 0x42]), { fileName: "items.csv" }), { status: 400, message: /binary data/ });
+  await assert.rejects(parseItemWorkbook(Buffer.from("Item Name,Unit\nA,PCS"), { fileName: "items.csv" }), { status: 400, message: /missing.*Item Type, Conversion Unit/ });
 });

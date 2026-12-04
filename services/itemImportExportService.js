@@ -1,11 +1,11 @@
 // services/itemImportExportService.js
 //
-// Excel (.xlsx) import / export for the Item master.
+// Excel import (.xlsx or .csv) / export (.xlsx) for the Item master.
 //
 // The sheet uses the names people see on screen (Item Type, Category, Unit code...)
 // instead of database ids; ids are resolved against the company's masters here.
 // Everything in this file is pure (no database access) so it can be unit tested:
-//   parseItemWorkbook()  .xlsx buffer      -> { headers, rows }        (structure errors throw 400)
+//   parseItemWorkbook()  .xlsx/.csv buffer -> { presentKeys, rows }    (structure errors throw 400)
 //   validateItemRows()   rows + masters    -> { creates, updates, errors }
 //   buildItemWorkbook()  items + masters   -> .xlsx buffer (export, or empty import template)
 
@@ -88,40 +88,28 @@ function isBlank(value) {
   return value === null || value === undefined || (typeof value === "string" && value.trim() === "");
 }
 
+export const SUPPORTED_IMPORT_EXTENSIONS = [".xlsx", ".csv"];
+const UNSUPPORTED_FORMAT_MESSAGE =
+  "Only Excel (.xlsx) and CSV (.csv) files are supported. In Excel use 'Save As' and pick 'Excel Workbook (.xlsx)' or 'CSV UTF-8 (Comma delimited)'.";
+
 /**
- * Reads the Items sheet of an .xlsx buffer.
- * Throws a 400 error for anything that is not a usable item sheet.
+ * Maps the header row to ITEM_COLUMNS, then collects the data rows.
+ *   headerCells  [[columnNumber, rawValue], ...] of row 1
+ *   eachDataRow  (callback(rowNumber, getValue(columnNumber))) - visits rows after the header
+ * Shared by the .xlsx and .csv readers so both follow exactly the same rules.
  */
-export async function parseItemWorkbook(buffer) {
-  if (!Buffer.isBuffer(buffer) || buffer.length === 0) throw badRequest("The uploaded file is empty");
-  // .xlsx files are ZIP archives; anything else (old .xls, CSV, renamed files) is rejected up front.
-  if (buffer.length < 4 || buffer.readUInt32LE(0) !== 0x04034b50) {
-    throw badRequest("Only Excel .xlsx files are supported. Save the file as 'Excel Workbook (.xlsx)' and try again.");
-  }
-
-  const workbook = new ExcelJS.Workbook();
-  try {
-    await workbook.xlsx.load(buffer);
-  } catch {
-    throw badRequest("The file could not be read as an Excel workbook. It may be damaged or password protected.");
-  }
-
-  const sheet = workbook.getWorksheet(ITEMS_SHEET_NAME) ?? workbook.worksheets.find((ws) => ws.name !== INSTRUCTIONS_SHEET_NAME && ws.name !== LISTS_SHEET_NAME);
-  if (!sheet) throw badRequest(`The workbook has no '${ITEMS_SHEET_NAME}' sheet`);
-
-  // Header row: first row. Map each sheet column number to one of ITEM_COLUMNS.
+function collectRows(headerCells, eachDataRow) {
   const columnByIndex = new Map();
   const seen = new Set();
   const unknownHeaders = [];
-  sheet.getRow(1).eachCell({ includeEmpty: false }, (cell, colNumber) => {
-    const raw = cellToValue(cell.value);
-    if (isBlank(raw)) return;
+  for (const [colNumber, raw] of headerCells) {
+    if (isBlank(raw)) continue;
     const col = HEADER_LOOKUP.get(normalizeHeader(raw));
-    if (!col) { unknownHeaders.push(String(raw).trim()); return; }
+    if (!col) { unknownHeaders.push(String(raw).trim()); continue; }
     if (seen.has(col.key)) throw badRequest(`Column '${col.header}' appears more than once in the header row`);
     seen.add(col.key);
     columnByIndex.set(colNumber, col);
-  });
+  }
 
   if (columnByIndex.size === 0) {
     throw badRequest("The first row must contain the column headers. Download the import template to see the expected layout.");
@@ -129,15 +117,12 @@ export async function parseItemWorkbook(buffer) {
   const missing = ITEM_COLUMNS.filter((c) => c.required && !seen.has(c.key)).map((c) => c.header);
   if (missing.length) throw badRequest(`Required column(s) missing from the header row: ${missing.join(", ")}`);
 
-  // eachRow visits only rows that exist in the file (a formatted-but-empty column
-  // can make rowCount a million; walking that with getRow would allocate every row).
   const rows = [];
-  sheet.eachRow({ includeEmpty: false }, (row, rowNumber) => {
-    if (rowNumber === 1) return;
+  eachDataRow((rowNumber, getValue) => {
     const values = {};
     let hasValue = false;
     for (const [colNumber, col] of columnByIndex) {
-      const v = cellToValue(row.getCell(colNumber).value);
+      const v = getValue(colNumber);
       values[col.key] = v;
       if (!isBlank(v)) hasValue = true;
     }
@@ -149,7 +134,130 @@ export async function parseItemWorkbook(buffer) {
   });
   if (rows.length === 0) throw badRequest("The file has no item rows below the header row");
 
-  return { sheetName: sheet.name, presentKeys: [...seen], unknownHeaders, rows };
+  return { presentKeys: [...seen], unknownHeaders, rows };
+}
+
+async function parseXlsx(buffer) {
+  const workbook = new ExcelJS.Workbook();
+  try {
+    await workbook.xlsx.load(buffer);
+  } catch {
+    throw badRequest("The file could not be read as an Excel workbook. It may be damaged or password protected.");
+  }
+
+  const sheet = workbook.getWorksheet(ITEMS_SHEET_NAME) ?? workbook.worksheets.find((ws) => ws.name !== INSTRUCTIONS_SHEET_NAME && ws.name !== LISTS_SHEET_NAME);
+  if (!sheet) throw badRequest(`The workbook has no '${ITEMS_SHEET_NAME}' sheet`);
+
+  const headerCells = [];
+  sheet.getRow(1).eachCell({ includeEmpty: false }, (cell, colNumber) => headerCells.push([colNumber, cellToValue(cell.value)]));
+
+  // eachRow visits only rows that exist in the file (a formatted-but-empty column
+  // can make rowCount a million; walking that with getRow would allocate every row).
+  const result = collectRows(headerCells, (visit) => {
+    sheet.eachRow({ includeEmpty: false }, (row, rowNumber) => {
+      if (rowNumber === 1) return;
+      visit(rowNumber, (colNumber) => cellToValue(row.getCell(colNumber).value));
+    });
+  });
+  return { sheetName: sheet.name, format: "xlsx", ...result };
+}
+
+/**
+ * Text of a CSV file. Excel's "CSV UTF-8" adds a BOM; its plain "CSV" is saved in
+ * the Windows code page, so bytes that are not valid UTF-8 are read as Windows-1252.
+ */
+function decodeCsv(buffer) {
+  let text;
+  try {
+    text = new TextDecoder("utf-8", { fatal: true }).decode(buffer);
+  } catch {
+    text = new TextDecoder("windows-1252").decode(buffer);
+  }
+  return text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
+}
+
+/**
+ * RFC 4180 CSV -> array of records (arrays of strings). Handles quoted fields,
+ * doubled quotes ("") and line breaks inside quotes. Values stay text, so codes
+ * such as 00012 keep their leading zeros. The delimiter is ',' unless the header
+ * line uses ';' (Excel in comma-decimal locales) or a tab.
+ */
+export function parseCsvText(text) {
+  const firstLine = text.slice(0, text.search(/\r?\n|$/));
+  const count = (ch) => firstLine.split(ch).length - 1;
+  const delimiter = [",", ";", "\t"].reduce((best, ch) => (count(ch) > count(best) ? ch : best), ",");
+
+  const records = [];
+  let record = [];
+  let field = "";
+  let inQuotes = false;
+  let fieldStarted = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (inQuotes) {
+      if (ch === '"') {
+        if (text[i + 1] === '"') { field += '"'; i++; } else inQuotes = false;
+      } else {
+        field += ch;
+      }
+      continue;
+    }
+    if (ch === '"' && !fieldStarted) { inQuotes = true; fieldStarted = true; continue; }
+    if (ch === delimiter) { record.push(field); field = ""; fieldStarted = false; continue; }
+    if (ch === "\r" || ch === "\n") {
+      if (ch === "\r" && text[i + 1] === "\n") i++;
+      record.push(field);
+      records.push(record);
+      record = []; field = ""; fieldStarted = false;
+      continue;
+    }
+    field += ch;
+    fieldStarted = true;
+  }
+  if (inQuotes) throw badRequest("The CSV file has a quoted value that is never closed");
+  if (fieldStarted || field !== "" || record.length) { record.push(field); records.push(record); }
+  return records;
+}
+
+function parseCsv(buffer) {
+  if (buffer.includes(0)) {
+    throw badRequest("The .csv file contains binary data. Save it again from Excel as 'CSV UTF-8 (Comma delimited)'.");
+  }
+  const records = parseCsvText(decodeCsv(buffer));
+  if (records.length === 0) throw badRequest("The file has no item rows below the header row");
+
+  const headerCells = records[0].map((value, i) => [i + 1, value]);
+  const result = collectRows(headerCells, (visit) => {
+    for (let r = 1; r < records.length; r++) {
+      const record = records[r];
+      visit(r + 1, (colNumber) => {
+        const v = record[colNumber - 1];
+        return v === undefined || v.trim() === "" ? null : v;
+      });
+    }
+  });
+  return { sheetName: null, format: "csv", ...result };
+}
+
+/**
+ * Reads an item import file: .xlsx (the Items sheet) or .csv. The format is taken
+ * from the file's content, not only its name; legacy .xls is refused with advice.
+ * Throws a 400 error for anything that is not a usable item sheet.
+ */
+export async function parseItemWorkbook(buffer, { fileName = "" } = {}) {
+  if (!Buffer.isBuffer(buffer) || buffer.length === 0) throw badRequest("The uploaded file is empty");
+  const extension = String(fileName).toLowerCase().match(/\.[a-z0-9]+$/)?.[0] ?? "";
+
+  // .xlsx files are ZIP archives.
+  if (buffer.length >= 4 && buffer.readUInt32LE(0) === 0x04034b50) return parseXlsx(buffer);
+
+  // Legacy Excel 97-2003 (.xls) is an OLE compound file: it cannot be read reliably here.
+  if (buffer.length >= 8 && buffer.readUInt32BE(0) === 0xd0cf11e0 && buffer.readUInt32BE(4) === 0xa1b11ae1) {
+    throw badRequest("Old Excel 97-2003 (.xls) files are not supported. Open it in Excel and save it as 'Excel Workbook (.xlsx)' or 'CSV UTF-8 (Comma delimited)'.");
+  }
+
+  if (extension === ".csv") return parseCsv(buffer);
+  throw badRequest(UNSUPPORTED_FORMAT_MESSAGE);
 }
 
 /**
@@ -458,7 +566,7 @@ export async function buildItemWorkbook({ items = [], masters, template = false 
       help.addRow({ column: c.header, required: c.required ? "Yes" : "No", help: [c.note, rule].filter(Boolean).join(" ") });
     }
     help.addRow({});
-    help.addRow({ column: "Limits", help: `At most ${MAX_IMPORT_ROWS} item rows and ${MAX_IMPORT_FILE_BYTES / 1024 / 1024} MB per file. Blank rows are ignored.` });
+    help.addRow({ column: "Limits", help: `Upload this file as .xlsx, or save the Items sheet as "CSV UTF-8 (Comma delimited)" (.csv) - keep the header row. At most ${MAX_IMPORT_ROWS} item rows and ${MAX_IMPORT_FILE_BYTES / 1024 / 1024} MB per file. Blank rows are ignored.` });
     help.addRow({ column: "Duplicates", help: "Item names must be unique, in the file and in the system (not case sensitive)." });
     help.addRow({ column: "Errors", help: "If any row has an error nothing is imported; every error is listed with its row number." });
   }

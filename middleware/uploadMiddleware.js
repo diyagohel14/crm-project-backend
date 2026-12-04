@@ -1,24 +1,30 @@
 // middleware/uploadMiddleware.js
 //
-// Single in-memory Excel upload for import endpoints. The file never touches the disk;
-// its contents are checked again (ZIP signature, workbook structure) by the importer.
+// Single in-memory spreadsheet upload (.xlsx or .csv) for import endpoints. The file never
+// touches the disk; its contents are checked again (format signature, structure) by the importer.
 
 import multer from "multer";
 import path from "node:path";
-import { MAX_IMPORT_FILE_BYTES } from "../services/itemImportExportService.js";
+import { MAX_IMPORT_FILE_BYTES, SUPPORTED_IMPORT_EXTENSIONS } from "../services/itemImportExportService.js";
+
+const invalidType = (message) => Object.assign(new Error(message), { code: "INVALID_FILE_TYPE" });
 
 const excelUpload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: MAX_IMPORT_FILE_BYTES, files: 1, fields: 10, parts: 12, fieldSize: 1024 },
   fileFilter(req, file, cb) {
-    if (path.extname(file.originalname || "").toLowerCase() !== ".xlsx") {
-      return cb(Object.assign(new Error("Only Excel .xlsx files are supported"), { code: "INVALID_FILE_TYPE" }));
+    const extension = path.extname(file.originalname || "").toLowerCase();
+    if (extension === ".xls") {
+      return cb(invalidType("Old Excel 97-2003 (.xls) files are not supported. Save the file as 'Excel Workbook (.xlsx)' or 'CSV UTF-8 (Comma delimited)' and upload it again."));
+    }
+    if (!SUPPORTED_IMPORT_EXTENSIONS.includes(extension)) {
+      return cb(invalidType("Only Excel (.xlsx) and CSV (.csv) files are supported"));
     }
     cb(null, true);
   },
 });
 
-/** Accepts one .xlsx file in the multipart field `fieldName` and answers upload errors in JSON. */
+/** Accepts one .xlsx or .csv file in the multipart field `fieldName` and answers upload errors in JSON. */
 export function uploadExcelFile(fieldName = "file") {
   const handler = excelUpload.single(fieldName);
   return (req, res, next) => {

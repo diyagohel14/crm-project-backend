@@ -296,8 +296,8 @@ export async function updateQuotation(req, res) {
             billing_address_id = $4, shipping_address_id = $5, currency_id = $6,
             subtotal_amount = $7, discount_value = $8, total_tax_amount = $9,
             round_off = $10, total_amount = $11, terms_conditions = $12, notes = $13, 
-            updated_at = CURRENT_TIMESTAMP
-            WHERE quotation_id = $14 AND is_deleted = FALSE AND company_id = $15
+            status = $14, updated_at = CURRENT_TIMESTAMP
+            WHERE quotation_id = $15 AND is_deleted = FALSE AND company_id = $16
             RETURNING *`;
 
         const quotationParams = [

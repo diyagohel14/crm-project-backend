@@ -291,8 +291,8 @@ export async function updateSalesInvoice(req, res) {
             billing_address_id = $7, shipping_address_id = $8, payment_term_id = $9, currency_id = $10,
             subtotal_amount = $11, discount_value = $12, total_tax_amount = $13,
             shipping_charges = $14, round_off = $15, total_amount = $16, paid_amount = $17, balance_due = $18,
-            terms_conditions = $19, notes = $20, updated_at = CURRENT_TIMESTAMP
-            WHERE invoice_id = $21 AND is_deleted = FALSE AND company_id = $22
+            terms_conditions = $19, notes = $20, updated_at = CURRENT_TIMESTAMP, status = $21
+            WHERE invoice_id = $22 AND is_deleted = FALSE AND company_id = $23
             RETURNING *`;
 
         const invoiceParams = [

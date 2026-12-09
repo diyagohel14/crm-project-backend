@@ -23,9 +23,16 @@ import {
 
 } from "../controllers/masterController.js";
 
+import { fetchMasterDropdown, fetchAllMasterDropdowns } from "../controllers/masterDropdownController.js";
 import { requireAuth, requirePermission } from "../middleware/authMiddleware.js";
 
 const router = Router();
+
+//Dropdown / table-view lookups: login only, NO permission check, so every user can open
+//master dropdowns and see names (not ids) in tables. Active rows only by default;
+//?include_inactive=true adds inactive ones. Rows carry { value, label, ...display columns }.
+router.get("/dropdown", requireAuth, fetchAllMasterDropdowns);              //all masters in one call (?masters=country,state)
+router.get("/dropdown/:master", requireAuth, fetchMasterDropdown);          //one master, e.g. /dropdown/state?country_id=1
 
 //Country Master
 router.get("/country", requireAuth, requirePermission("country:view"), viewCountryList);    //13    //Use for country list

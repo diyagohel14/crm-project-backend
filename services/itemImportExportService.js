@@ -14,8 +14,8 @@ import ExcelJS from "exceljs";
 export const MAX_IMPORT_ROWS = 5000;
 export const MAX_IMPORT_FILE_BYTES = 5 * 1024 * 1024; // 5 MB
 export const ITEMS_SHEET_NAME = "Items";
-const LISTS_SHEET_NAME = "Lists";
-const INSTRUCTIONS_SHEET_NAME = "Instructions";
+export const LISTS_SHEET_NAME = "Lists";
+export const INSTRUCTIONS_SHEET_NAME = "Instructions";
 
 // Largest absolute values the DECIMAL(20,4) / DECIMAL(20,2) columns can hold.
 const MAX_QTY = 1e16 - 1;
@@ -64,9 +64,11 @@ export const ITEM_COLUMNS = [
 /** The tbl_items columns an import writes, in a fixed order. */
 export const ITEM_DB_COLUMNS = ITEM_COLUMNS.map((c) => c.key);
 
-const normalizeHeader = (h) => String(h ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
-const normalizeName = (v) => String(v ?? "").trim().replace(/\s+/g, " ").toLowerCase();
-const HEADER_LOOKUP = new Map(ITEM_COLUMNS.map((c) => [normalizeHeader(c.header), c]));
+export const normalizeHeader = (h) => String(h ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
+export const normalizeName = (v) => String(v ?? "").trim().replace(/\s+/g, " ").toLowerCase();
+
+/** What parseImportFile needs to know about the sheet being imported. */
+const ITEM_SHEET = { columns: ITEM_COLUMNS, sheetName: ITEMS_SHEET_NAME, rowLabel: "item" };
 
 function badRequest(message, extra = {}) {
   return Object.assign(new Error(message), { status: 400, ...extra });
@@ -84,7 +86,7 @@ export function cellToValue(value) {
   return String(value);
 }
 
-function isBlank(value) {
+export function isBlank(value) {
   return value === null || value === undefined || (typeof value === "string" && value.trim() === "");
 }
 
@@ -93,18 +95,19 @@ const UNSUPPORTED_FORMAT_MESSAGE =
   "Only Excel (.xlsx) and CSV (.csv) files are supported. In Excel use 'Save As' and pick 'Excel Workbook (.xlsx)' or 'CSV UTF-8 (Comma delimited)'.";
 
 /**
- * Maps the header row to ITEM_COLUMNS, then collects the data rows.
+ * Maps the header row to the sheet's columns, then collects the data rows.
  *   headerCells  [[columnNumber, rawValue], ...] of row 1
  *   eachDataRow  (callback(rowNumber, getValue(columnNumber))) - visits rows after the header
  * Shared by the .xlsx and .csv readers so both follow exactly the same rules.
  */
-function collectRows(headerCells, eachDataRow) {
+function collectRows(headerCells, eachDataRow, { columns, rowLabel }) {
+  const headerLookup = new Map(columns.map((c) => [normalizeHeader(c.header), c]));
   const columnByIndex = new Map();
   const seen = new Set();
   const unknownHeaders = [];
   for (const [colNumber, raw] of headerCells) {
     if (isBlank(raw)) continue;
-    const col = HEADER_LOOKUP.get(normalizeHeader(raw));
+    const col = headerLookup.get(normalizeHeader(raw));
     if (!col) { unknownHeaders.push(String(raw).trim()); continue; }
     if (seen.has(col.key)) throw badRequest(`Column '${col.header}' appears more than once in the header row`);
     seen.add(col.key);
@@ -114,7 +117,7 @@ function collectRows(headerCells, eachDataRow) {
   if (columnByIndex.size === 0) {
     throw badRequest("The first row must contain the column headers. Download the import template to see the expected layout.");
   }
-  const missing = ITEM_COLUMNS.filter((c) => c.required && !seen.has(c.key)).map((c) => c.header);
+  const missing = columns.filter((c) => c.required && !seen.has(c.key)).map((c) => c.header);
   if (missing.length) throw badRequest(`Required column(s) missing from the header row: ${missing.join(", ")}`);
 
   const rows = [];
@@ -128,16 +131,16 @@ function collectRows(headerCells, eachDataRow) {
     }
     if (!hasValue) return; // blank lines are ignored
     if (rows.length >= MAX_IMPORT_ROWS) {
-      throw badRequest(`The file has more than ${MAX_IMPORT_ROWS} item rows. Split it into smaller files.`);
+      throw badRequest(`The file has more than ${MAX_IMPORT_ROWS} ${rowLabel} rows. Split it into smaller files.`);
     }
     rows.push({ rowNumber, values });
   });
-  if (rows.length === 0) throw badRequest("The file has no item rows below the header row");
+  if (rows.length === 0) throw badRequest(`The file has no ${rowLabel} rows below the header row`);
 
   return { presentKeys: [...seen], unknownHeaders, rows };
 }
 
-async function parseXlsx(buffer) {
+async function parseXlsx(buffer, layout) {
   const workbook = new ExcelJS.Workbook();
   try {
     await workbook.xlsx.load(buffer);
@@ -145,8 +148,10 @@ async function parseXlsx(buffer) {
     throw badRequest("The file could not be read as an Excel workbook. It may be damaged or password protected.");
   }
 
-  const sheet = workbook.getWorksheet(ITEMS_SHEET_NAME) ?? workbook.worksheets.find((ws) => ws.name !== INSTRUCTIONS_SHEET_NAME && ws.name !== LISTS_SHEET_NAME);
-  if (!sheet) throw badRequest(`The workbook has no '${ITEMS_SHEET_NAME}' sheet`);
+  const dataSheets = workbook.worksheets.filter((ws) => ws.name !== INSTRUCTIONS_SHEET_NAME && ws.name !== LISTS_SHEET_NAME);
+  const sheet = workbook.getWorksheet(layout.sheetName) ?? dataSheets[0];
+  if (!sheet) throw badRequest(`The workbook has no '${layout.sheetName}' sheet`);
+  const ignoredSheets = dataSheets.filter((ws) => ws !== sheet && ws.actualRowCount > 0).map((ws) => ws.name);
 
   const headerCells = [];
   sheet.getRow(1).eachCell({ includeEmpty: false }, (cell, colNumber) => headerCells.push([colNumber, cellToValue(cell.value)]));
@@ -158,8 +163,8 @@ async function parseXlsx(buffer) {
       if (rowNumber === 1) return;
       visit(rowNumber, (colNumber) => cellToValue(row.getCell(colNumber).value));
     });
-  });
-  return { sheetName: sheet.name, format: "xlsx", ...result };
+  }, layout);
+  return { sheetName: sheet.name, ignoredSheets, format: "xlsx", ...result };
 }
 
 /**
@@ -219,12 +224,12 @@ export function parseCsvText(text) {
   return records;
 }
 
-function parseCsv(buffer) {
+function parseCsv(buffer, layout) {
   if (buffer.includes(0)) {
     throw badRequest("The .csv file contains binary data. Save it again from Excel as 'CSV UTF-8 (Comma delimited)'.");
   }
   const records = parseCsvText(decodeCsv(buffer));
-  if (records.length === 0) throw badRequest("The file has no item rows below the header row");
+  if (records.length === 0) throw badRequest(`The file has no ${layout.rowLabel} rows below the header row`);
 
   const headerCells = records[0].map((value, i) => [i + 1, value]);
   const result = collectRows(headerCells, (visit) => {
@@ -235,29 +240,36 @@ function parseCsv(buffer) {
         return v === undefined || v.trim() === "" ? null : v;
       });
     }
-  });
-  return { sheetName: null, format: "csv", ...result };
+  }, layout);
+  return { sheetName: null, ignoredSheets: [], format: "csv", ...result };
 }
 
 /**
- * Reads an item import file: .xlsx (the Items sheet) or .csv. The format is taken
+ * Reads an import file: .xlsx (the layout's sheet) or .csv. The format is taken
  * from the file's content, not only its name; legacy .xls is refused with advice.
- * Throws a 400 error for anything that is not a usable item sheet.
+ * Throws a 400 error for anything that is not a usable sheet.
+ *
+ * @param {object} layout  { columns, sheetName, rowLabel } - rowLabel names the rows in error messages
  */
-export async function parseItemWorkbook(buffer, { fileName = "" } = {}) {
+export async function parseImportFile(buffer, layout, { fileName = "" } = {}) {
   if (!Buffer.isBuffer(buffer) || buffer.length === 0) throw badRequest("The uploaded file is empty");
   const extension = String(fileName).toLowerCase().match(/\.[a-z0-9]+$/)?.[0] ?? "";
 
   // .xlsx files are ZIP archives.
-  if (buffer.length >= 4 && buffer.readUInt32LE(0) === 0x04034b50) return parseXlsx(buffer);
+  if (buffer.length >= 4 && buffer.readUInt32LE(0) === 0x04034b50) return parseXlsx(buffer, layout);
 
   // Legacy Excel 97-2003 (.xls) is an OLE compound file: it cannot be read reliably here.
   if (buffer.length >= 8 && buffer.readUInt32BE(0) === 0xd0cf11e0 && buffer.readUInt32BE(4) === 0xa1b11ae1) {
     throw badRequest("Old Excel 97-2003 (.xls) files are not supported. Open it in Excel and save it as 'Excel Workbook (.xlsx)' or 'CSV UTF-8 (Comma delimited)'.");
   }
 
-  if (extension === ".csv") return parseCsv(buffer);
+  if (extension === ".csv") return parseCsv(buffer, layout);
   throw badRequest(UNSUPPORTED_FORMAT_MESSAGE);
+}
+
+/** Reads an item import file (.xlsx or .csv). */
+export function parseItemWorkbook(buffer, options) {
+  return parseImportFile(buffer, ITEM_SHEET, options);
 }
 
 /**
@@ -333,7 +345,7 @@ function resolveLookup(col, raw, lookups, parentCategoryId) {
   return { id: Number(active[0][ID_COLUMN[col.lookup]]), row: active[0] };
 }
 
-function parseNumber(raw) {
+export function parseNumber(raw) {
   if (typeof raw === "number") return raw;
   if (raw instanceof Date) return NaN;
   const text = String(raw).trim().replace(/,/g, "");
@@ -341,7 +353,7 @@ function parseNumber(raw) {
   return Number(text);
 }
 
-const roundTo = (n, decimals) => {
+export const roundTo = (n, decimals) => {
   const f = 10 ** decimals;
   return Math.round((n + Number.EPSILON) * f) / f;
 };

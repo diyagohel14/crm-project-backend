@@ -6,8 +6,33 @@ import {
     viewCustomers, createCustomers, updateCustomers, deleteCustomers,
     viewVendors, createVendors, updateVendors, deleteVendors
 } from "../controllers/partyController.js";
+import { downloadPartyImportTemplate, exportParties, importParties } from "../controllers/partyImportController.js";
+import { uploadExcelFile } from "../middleware/uploadMiddleware.js";
 
 const router = Router();
+
+//Bulk import from Excel (.xlsx) / CSV: multipart/form-data, field "file".
+//?dryRun=true validates only, ?skipInvalid=true saves the valid rows.
+router.get("/customers/import/template",
+    requireAuth, requirePermission("customer:create"),
+    downloadPartyImportTemplate("CUSTOMER"));
+router.post("/customers/import",
+    requireAuth, requirePermission("customer:create"),
+    uploadExcelFile("file"), importParties("CUSTOMER"));
+router.get("/vendors/import/template",
+    requireAuth, requirePermission("vendor:create"),
+    downloadPartyImportTemplate("VENDOR"));
+router.post("/vendors/import",
+    requireAuth, requirePermission("vendor:create"),
+    uploadExcelFile("file"), importParties("VENDOR"));
+
+//Excel export, ?status=active|inactive|blacklisted (declared before /:customerId and /:vendorId so "export" isn't read as an id)
+router.get("/customers/export",
+    requireAuth, requirePermission("customer:view"),
+    exportParties("CUSTOMER"));
+router.get("/vendors/export",
+    requireAuth, requirePermission("vendor:view"),
+    exportParties("VENDOR"));
 
 //Customer
 router.get("/customers", 

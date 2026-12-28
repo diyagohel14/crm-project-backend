@@ -2540,7 +2540,7 @@ export async function viewDocumentSeriesList(req, res) {
 }
 
 export async function createDocumentSeries(req, res) {
-    const { document_type_id, prefix, postfix, financial_year_id, padding_length } = req.body;
+    const { document_type_id, prefix, postfix, current_number, financial_year_id, padding_length } = req.body;
     const { companyId, userId, roleId, financialYearId } = req.user;
     const companyPool = await getCompanyPool(companyId);
     const { ipAddress, deviceInfo } = getRequestInfo(req);
@@ -2548,9 +2548,9 @@ export async function createDocumentSeries(req, res) {
     if (!document_type_id) return res.status(400).json({ error: "document_type_id is required" });
     try {
         const result = await companyPool.query(
-            `INSERT INTO document_series(document_type_id, prefix, postfix, financial_year_id, padding_length, company_id, user_id)
-             VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *`,
-            [document_type_id, prefix ?? null, postfix ?? null, financialyear_id ?? null, padding_length ?? 5, companyId, userId]
+            `INSERT INTO document_series(document_type_id, prefix, postfix, current_number, financial_year_id, padding_length, company_id, user_id)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *`,
+            [document_type_id, prefix ?? null, postfix ?? null, current_number ?? 1, financialyear_id ?? null, padding_length ?? 5, companyId, userId]
         );
         await logAudit(companyPool, {
             module_name: "Document Series Master", page_name: "DocumentSeries Create", table_name: "document_series",
@@ -2584,7 +2584,7 @@ export async function viewDocumentSeries(req, res) {
 }
 
 export async function updateDocumentSeries(req, res) {
-    const { prefix, postfix, financial_year_id, padding_length, status } = req.body;
+    const { prefix, postfix, financial_year_id, current_number, padding_length, status } = req.body;
     const { sequenceId } = req.params;
     const { companyId, userId, roleId, financialYearId } = req.user;
     const companyPool = await getCompanyPool(companyId);
@@ -2594,9 +2594,9 @@ export async function updateDocumentSeries(req, res) {
         // current_number is deliberately NOT editable here - it's advanced only by the
         // numbering-generation logic elsewhere, never by a manual master-data edit.
         const result = await companyPool.query(
-            `UPDATE document_series SET prefix=$1, postfix=$2, financial_year_id=$3, padding_length=$4, status=$5
-             WHERE sequence_id=$6 and is_deleted=FALSE AND company_id=$7 RETURNING *`,
-            [prefix ?? null, postfix ?? null, financialyear_id ?? null, padding_length ?? 5, status, sequenceId, companyId]
+            `UPDATE document_series SET prefix=$1, postfix=$2, financial_year_id=$3, current_number=$4, padding_length=$5, status=$6
+             WHERE sequence_id=$7 and is_deleted=FALSE AND company_id=$8 RETURNING *`,
+            [prefix ?? null, postfix ?? null, financialyear_id ?? null, current_number ?? 1, padding_length ?? 5, status, sequenceId, companyId]
         );
         if (result.rows.length === 0) return res.status(404).json({ error: "DocumentSeries not found" });
         await logAudit(companyPool, {

@@ -25,6 +25,8 @@ import crmRoutes from "./routes/crmRoutes.js";
 import manpowerRoutes from "./routes/manpowerRoutes.js";
 import equipmentRoutes from "./routes/equipmentRoutes.js";
 import hrRoutes from "./routes/hrRoutes.js";
+import publicRoutes from "./routes/publicRoutes.js";
+import reportRoutes from "./routes/reportRoutes.js";
 import { startHrScheduler } from "./services/hr/hrScheduler.js";
 import { getAppConfig } from "./utils/env.js";
 
@@ -70,6 +72,8 @@ app.use("/api/inventory", inventoryRoutes);
 app.use("/api/manpower", manpowerRoutes); // labour trades + project manpower cost logs
 app.use("/api/equipment", equipmentRoutes); // equipment register + project equipment cost logs
 app.use("/api/hrms", hrRoutes); // Teton HRMS: employees, attendance, leave, payroll - automated by the HR scheduler
+app.use("/api/public", publicRoutes); // NO login: uom, country, state, city, currency, tax-types, bank from online sources
+app.use("/api/reports", reportRoutes); // reports of every module: catalogue, dashboard, per module, per report
 
 app.get("/health", (req, res) => res.json({ ok: true }));
 

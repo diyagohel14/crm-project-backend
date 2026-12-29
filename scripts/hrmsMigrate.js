@@ -1,7 +1,7 @@
 // scripts/hrmsMigrate.js
 //
 // Brings EXISTING tenant databases up to the automated HRMS module:
-//   1. runs the HRMS schema migrations (008, 009) and 010/011 schema catch-ups - idempotent
+//   1. runs the HRMS schema migrations (008, 009) and 010/011/012 schema catch-ups - idempotent
 //   2. ensureHrModule(): permissions (granted to Super Admin), settings row, defaults
 //   3. (only with --drop-legacy) copies the old employee master into hr_employees,
 //      then runs 007_drop_legacy_hrms.sql                        - DESTRUCTIVE for attendance/leave/payroll history
@@ -47,6 +47,7 @@ async function main() {
             await pool.query(fs.readFileSync(path.join(dir, "009_manual_project_attendance.sql"), "utf8"));
             await pool.query(fs.readFileSync(path.join(dir, "010_master_fields.sql"), "utf8")); // master/lead columns added after provisioning
             await pool.query(fs.readFileSync(path.join(dir, "011_company_profile_files_proforma_converted.sql"), "utf8")); // logo/signature TEXT, proforma converted
+            await pool.query(fs.readFileSync(path.join(dir, "012_active_serial_no_unique.sql"), "utf8")); // serial numbers unique among non-deleted rows
             const { firstSetup } = await ensureHrModule(pool, c.company_id);
             const legacy = await legacyRows(pool);
             if (legacy !== null) {

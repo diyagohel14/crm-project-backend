@@ -760,7 +760,7 @@ CREATE TABLE IF NOT EXISTS warehouse_mst (
 
 CREATE TABLE IF NOT EXISTS tbl_items (
     item_id                  SERIAL PRIMARY KEY,
-    item_code                VARCHAR(200) UNIQUE,
+    item_code                VARCHAR(200),
     item_name                VARCHAR(200) NOT NULL,
     item_description         VARCHAR(255),
     item_specification       VARCHAR(255),                    -- optional
@@ -848,7 +848,7 @@ CREATE TABLE IF NOT EXISTS stock_ledger (
 -- Warehouse-to-warehouse transfer
 CREATE TABLE IF NOT EXISTS stock_transfer (
     stock_transfer_id     SERIAL PRIMARY KEY,
-    transfer_no              VARCHAR(30) UNIQUE,          -- generated from document_series
+    transfer_no              VARCHAR(30),                 -- generated from document_series
     transfer_date               DATE,
     from_warehouse_id              INTEGER REFERENCES warehouse_mst(warehouse_id),
     to_warehouse_id                   INTEGER REFERENCES warehouse_mst(warehouse_id),
@@ -879,7 +879,7 @@ CREATE TABLE IF NOT EXISTS stock_transfer_items (
 -- Manual correction (physical-count variance, damage, write-off, etc.)
 CREATE TABLE IF NOT EXISTS stock_adjustment (
     stock_adjustment_id     SERIAL PRIMARY KEY,
-    adjustment_no               VARCHAR(30) UNIQUE,        -- generated from document_series
+    adjustment_no               VARCHAR(30),               -- generated from document_series
     adjustment_date                DATE,
     warehouse_id                      INTEGER REFERENCES warehouse_mst(warehouse_id),
     reason                              VARCHAR(255),
@@ -950,7 +950,7 @@ CREATE TABLE IF NOT EXISTS deal_stages (
 CREATE TABLE IF NOT EXISTS tbl_party (
     party_id                SERIAL PRIMARY KEY,
     party_type              VARCHAR(10) CHECK (party_type IN ('CUSTOMER', 'VENDOR', 'BOTH')),
-    party_code              VARCHAR(100) UNIQUE,             -- auto-generated, e.g. CUST-0001, from document_series
+    party_code              VARCHAR(100),                    -- auto-generated, e.g. CUST-0001, from document_series
     party_name              VARCHAR(200) NOT NULL,
     phone                    VARCHAR(20),
     email                     VARCHAR(150),
@@ -1015,7 +1015,7 @@ CREATE TABLE IF NOT EXISTS tbl_party_addresses (
 
 CREATE TABLE IF NOT EXISTS tbl_invoice (
     invoice_id             SERIAL PRIMARY KEY,
-    invoice_no              VARCHAR(30) UNIQUE,              -- generated from document_series
+    invoice_no              VARCHAR(30),                     -- generated from document_series
     party_id                 INTEGER REFERENCES tbl_party(party_id),   -- customer
     invoice_date               DATE,
     due_date                     DATE,                         -- derived from payment_term_id
@@ -1085,7 +1085,7 @@ CREATE TABLE IF NOT EXISTS tbl_invoice_tax_details (
 
 CREATE TABLE IF NOT EXISTS tbl_purchase_invoices (
     purchase_invoice_id     SERIAL PRIMARY KEY,
-    pi_no                     VARCHAR(30) UNIQUE,                    -- generated from document_series
+    pi_no                     VARCHAR(30),                           -- generated from document_series
     pi_date                     DATE,
     due_date                      DATE,
     party_id                        INTEGER REFERENCES tbl_party(party_id),   -- vendor
@@ -1152,7 +1152,7 @@ CREATE TABLE IF NOT EXISTS tbl_purchase_invoice_tax_details (
 
 CREATE TABLE IF NOT EXISTS credit_notes (
     credit_note_id     SERIAL PRIMARY KEY,
-    credit_note_no       VARCHAR(30) UNIQUE,                  -- generated from document_series
+    credit_note_no       VARCHAR(30),                         -- generated from document_series
     credit_date             DATE,
     invoice_id                 INTEGER REFERENCES tbl_invoice(invoice_id),   -- original invoice being adjusted
     party_id                     INTEGER REFERENCES tbl_party(party_id),
@@ -1212,7 +1212,7 @@ CREATE TABLE IF NOT EXISTS credit_note_tax_details (
 
 CREATE TABLE IF NOT EXISTS debit_notes (
     debit_note_id         SERIAL PRIMARY KEY,
-    debit_note_no            VARCHAR(30) UNIQUE,               -- generated from document_series
+    debit_note_no            VARCHAR(30),                      -- generated from document_series
     debit_date                  DATE,
     purchase_invoice_id            INTEGER REFERENCES tbl_purchase_invoices(purchase_invoice_id),  -- original invoice being adjusted
     party_id                          INTEGER REFERENCES tbl_party(party_id),
@@ -1271,7 +1271,7 @@ CREATE TABLE IF NOT EXISTS debit_note_tax_details (
 
 CREATE TABLE IF NOT EXISTS tbl_sales_order (
     sales_order_id     SERIAL PRIMARY KEY,
-    sales_order_no          VARCHAR(30) UNIQUE,                -- generated from document_series
+    sales_order_no          VARCHAR(30),                       -- generated from document_series
     sales_order_date        DATE,
     expected_delivery_date  DATE,
     party_id                INTEGER REFERENCES tbl_party(party_id),   -- customer
@@ -1344,7 +1344,7 @@ CREATE TABLE IF NOT EXISTS tbl_sales_order_tax_details (
 
 CREATE TABLE IF NOT EXISTS tbl_purchase_orders (
     purchase_order_id     SERIAL PRIMARY KEY,
-    purchase_order_no        VARCHAR(30) UNIQUE,                -- generated from document_series
+    purchase_order_no        VARCHAR(30),                       -- generated from document_series
     purchase_order_date         DATE,
     due_date                      DATE,
     party_id                         INTEGER REFERENCES tbl_party(party_id),   -- vendor
@@ -1411,7 +1411,7 @@ CREATE TABLE IF NOT EXISTS tbl_purchase_order_tax_details (
 
 CREATE TABLE IF NOT EXISTS tbl_quotation (
     quotation_id     SERIAL PRIMARY KEY,
-    quotation_no        VARCHAR(30) UNIQUE,                -- generated from document_series
+    quotation_no        VARCHAR(30),                       -- generated from document_series
     quotation_date         DATE,
     valid_until               DATE,
     party_id                    INTEGER REFERENCES tbl_party(party_id),
@@ -1474,7 +1474,7 @@ CREATE TABLE IF NOT EXISTS tbl_quotation_tax_details (
 
 CREATE TABLE IF NOT EXISTS tbl_proforma (
     proforma_id     SERIAL PRIMARY KEY,
-    proforma_no        VARCHAR(30) UNIQUE,                 -- generated from document_series
+    proforma_no        VARCHAR(30),                        -- generated from document_series
     proforma_date          DATE,
     valid_until               DATE,
     party_id                    INTEGER REFERENCES tbl_party(party_id),
@@ -1536,7 +1536,7 @@ CREATE TABLE IF NOT EXISTS tbl_proforma_tax_details (
 
 CREATE TABLE IF NOT EXISTS tbl_delivery_challan (
     delivery_challan_id     SERIAL PRIMARY KEY,
-    delivery_challan_no        VARCHAR(30) UNIQUE,               -- generated from document_series
+    delivery_challan_no        VARCHAR(30),                      -- generated from document_series
     delivery_date                DATE,
     expected_delivery_date           DATE,
     party_id                            INTEGER REFERENCES tbl_party(party_id),
@@ -1599,7 +1599,7 @@ CREATE TABLE IF NOT EXISTS tbl_delivery_challan_tax_details (
 
 CREATE TABLE IF NOT EXISTS tbl_project (
     project_id            SERIAL PRIMARY KEY,
-    project_code          VARCHAR(30) UNIQUE,                 -- generated from document_series, e.g. PROJ/00001
+    project_code          VARCHAR(30),                        -- generated from document_series, e.g. PROJ/00001
     project_name          VARCHAR(200) NOT NULL,
     party_id              INTEGER REFERENCES tbl_party(party_id),         -- customer
     quotation_id          INTEGER REFERENCES tbl_quotation(quotation_id),
@@ -1841,7 +1841,7 @@ ALTER TABLE tbl_proforma           ADD COLUMN IF NOT EXISTS project_id INTEGER R
 
 CREATE TABLE IF NOT EXISTS purchase_requisitions (
     requisition_id SERIAL PRIMARY KEY,
-    requisition_no VARCHAR(30) UNIQUE,
+    requisition_no VARCHAR(30),
     requisition_date DATE NOT NULL,
     project_id INTEGER NOT NULL REFERENCES tbl_project(project_id),
     required_by DATE,
@@ -1870,7 +1870,7 @@ CREATE TABLE IF NOT EXISTS purchase_requisition_items (
 
 CREATE TABLE IF NOT EXISTS goods_receipts (
     grn_id SERIAL PRIMARY KEY,
-    grn_no VARCHAR(30) UNIQUE,
+    grn_no VARCHAR(30),
     grn_date DATE NOT NULL,
     purchase_order_id INTEGER NOT NULL REFERENCES tbl_purchase_orders(purchase_order_id),
     project_id INTEGER REFERENCES tbl_project(project_id),
@@ -1901,7 +1901,7 @@ CREATE TABLE IF NOT EXISTS goods_receipt_items (
 
 CREATE TABLE IF NOT EXISTS site_issues (
     issue_id SERIAL PRIMARY KEY,
-    issue_no VARCHAR(30) UNIQUE,
+    issue_no VARCHAR(30),
     issue_date DATE NOT NULL,
     project_id INTEGER NOT NULL REFERENCES tbl_project(project_id),
     site_id INTEGER NOT NULL REFERENCES tbl_project_sites(site_id),
@@ -2015,7 +2015,7 @@ CREATE INDEX IF NOT EXISTS idx_permissions_company_permission ON permissions(com
 
 CREATE TABLE IF NOT EXISTS tbl_lead (
     lead_id              SERIAL PRIMARY KEY,
-    lead_no              VARCHAR(30) UNIQUE,                  -- generated from document_series, e.g. LEAD/00001
+    lead_no              VARCHAR(30),                         -- generated from document_series, e.g. LEAD/00001
     company_name         VARCHAR(200) NOT NULL,
     contact_name         VARCHAR(150),
     designation          VARCHAR(100),
@@ -2052,7 +2052,7 @@ CREATE TABLE IF NOT EXISTS tbl_lead (
 
 CREATE TABLE IF NOT EXISTS tbl_enquiry (
     enquiry_id             SERIAL PRIMARY KEY,
-    enquiry_no             VARCHAR(30) UNIQUE,                -- generated from document_series, e.g. ENQ/00001
+    enquiry_no             VARCHAR(30),                       -- generated from document_series, e.g. ENQ/00001
     enquiry_date           DATE NOT NULL DEFAULT CURRENT_DATE,
     lead_id                INTEGER REFERENCES tbl_lead(lead_id),
     party_id               INTEGER REFERENCES tbl_party(party_id),    -- customer; required before a quotation
@@ -2197,7 +2197,7 @@ CREATE TABLE IF NOT EXISTS labour_trade_mst (
 
 CREATE TABLE IF NOT EXISTS equipment_mst (
     equipment_id     SERIAL PRIMARY KEY,
-    equipment_code    VARCHAR(30) UNIQUE,                     -- generated from document_series, e.g. EQP/00001
+    equipment_code    VARCHAR(30),                            -- generated from document_series, e.g. EQP/00001
     equipment_name    VARCHAR(150) NOT NULL,
     equipment_type    VARCHAR(20) DEFAULT 'other'
                       CHECK (equipment_type IN (
@@ -2281,3 +2281,29 @@ INSERT INTO labour_trade_mst (trade_name)
 SELECT v FROM (VALUES ('Electrician'), ('Fitter'), ('Welder'), ('Supervisor'), ('Engineer'),
                       ('Helper'), ('Mason'), ('Rigger'), ('Painter'), ('Plumber')) AS s(v)
 WHERE NOT EXISTS (SELECT 1 FROM labour_trade_mst t WHERE t.trade_name = s.v);
+
+-- ---------------------------------------------------------------------
+-- Serial numbers / codes: unique among active rows only, so the number of a
+-- soft-deleted record can be used again. Existing companies get the same
+-- indexes from migrations/012_active_serial_no_unique.sql.
+-- ---------------------------------------------------------------------
+CREATE UNIQUE INDEX IF NOT EXISTS idx_item_code_active           ON tbl_items (item_code) WHERE is_deleted = FALSE;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_transfer_no_active         ON stock_transfer (transfer_no) WHERE is_deleted = FALSE;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_adjustment_no_active       ON stock_adjustment (adjustment_no) WHERE is_deleted = FALSE;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_party_code_active          ON tbl_party (party_code) WHERE is_deleted = FALSE;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_requisition_no_active      ON purchase_requisitions (requisition_no) WHERE is_deleted = FALSE;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_grn_no_active              ON goods_receipts (grn_no) WHERE is_deleted = FALSE;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_issue_no_active            ON site_issues (issue_no) WHERE is_deleted = FALSE;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_invoice_no_active          ON tbl_invoice (invoice_no) WHERE is_deleted = FALSE;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_pi_no_active               ON tbl_purchase_invoices (pi_no) WHERE is_deleted = FALSE;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_credit_note_no_active      ON credit_notes (credit_note_no) WHERE is_deleted = FALSE;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_debit_note_no_active       ON debit_notes (debit_note_no) WHERE is_deleted = FALSE;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_sales_order_no_active      ON tbl_sales_order (sales_order_no) WHERE is_deleted = FALSE;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_purchase_order_no_active   ON tbl_purchase_orders (purchase_order_no) WHERE is_deleted = FALSE;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_quotation_no_active        ON tbl_quotation (quotation_no) WHERE is_deleted = FALSE;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_proforma_no_active         ON tbl_proforma (proforma_no) WHERE is_deleted = FALSE;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_delivery_challan_no_active ON tbl_delivery_challan (delivery_challan_no) WHERE is_deleted = FALSE;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_lead_no_active             ON tbl_lead (lead_no) WHERE is_deleted = FALSE;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_enquiry_no_active          ON tbl_enquiry (enquiry_no) WHERE is_deleted = FALSE;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_equipment_code_active      ON equipment_mst (equipment_code) WHERE is_deleted = FALSE;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_project_code_active        ON tbl_project (project_code) WHERE is_deleted = FALSE;

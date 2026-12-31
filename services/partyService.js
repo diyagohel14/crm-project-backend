@@ -10,6 +10,16 @@ function blankToNull(value) {
     return typeof value === "string" && value.trim() === "" ? null : value;
 }
 
+/**
+ * GST number to save on a party address: its own when filled in; otherwise a billing
+ * address (type 'billing' or 'both') takes the party's, a shipping address has none.
+ */
+export function resolveAddressGstNo(address, partyGstNo) {
+    const ownGstNo = blankToNull(address.gst_no);
+    if (ownGstNo !== null) return typeof ownGstNo === "string" ? ownGstNo.trim() : ownGstNo;
+    return ["billing", "both"].includes(address.address_type) ? blankToNull(partyGstNo) : null;
+}
+
 function normalizePartyType(partyType) {
     return String(partyType ?? "").trim().toUpperCase();
 }
@@ -95,13 +105,14 @@ export async function addParty(partyData, companyId, userId, financialYearId, op
 
         const addresses = Array.isArray(partyData.addresses) ? partyData.addresses : [];
         const savedAddresses = [];
+        const partyGstNo = party.gst_no;
 
         for (const address of addresses) {
 
             const addressResult = await client.query(
                 `INSERT INTO tbl_party_addresses
-                (party_id, address_type, address_label, attention_to, phone, address_line1, address_line2, city_id, state_id, country_id, pincode, company_id, user_id)
-                VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING *`,
+                (party_id, address_type, address_label, attention_to, phone, address_line1, address_line2, city_id, state_id, country_id, pincode, company_id, user_id, gst_no)
+                VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING *`,
                 [
                     partyId,
                     address.address_type ?? null,
@@ -115,7 +126,8 @@ export async function addParty(partyData, companyId, userId, financialYearId, op
                     blankToNull(address.country_id),
                     address.pincode ?? null,
                     companyId,
-                    userId
+                    userId,
+                    resolveAddressGstNo(address, partyGstNo)
                 ]
             );
             savedAddresses.push(addressResult.rows[0]);
@@ -205,7 +217,7 @@ export async function UpdateParty(partyId, partyData, companyId, userId, financi
         }
         const party = result.rows[0];
 
-        const savedAddresses = await updatePartyAddresses(client, partyId, companyId, userId, partyData.addresses);
+        const savedAddresses = await updatePartyAddresses(client, partyId, companyId, userId, partyData.addresses, party.gst_no);
         const savedContacts = await updatePartyContactPersons(client, partyId, companyId, userId, partyData.contactPersons);
 
         if (isOwnClient) {
@@ -283,7 +295,7 @@ export async function DeleteParty(partyId, partyData, companyId, userId, financi
 
 }
 
-async function updatePartyAddresses(client, partyId, companyId, userId, addresses) {
+async function updatePartyAddresses(client, partyId, companyId, userId, addresses, partyGstNo) {
 
     const addressList = Array.isArray(addresses) ? addresses : [];
 
@@ -312,7 +324,7 @@ async function updatePartyAddresses(client, partyId, companyId, userId, addresse
         if (address.address_id != null) {
 
             const updateResult = await client.query(
-                `UPDATE tbl_party_addresses SET address_type = $1, address_label = $2, attention_to = $3, phone = $4, address_line1 = $5, address_line2 = $6, city_id = $7, state_id = $8, country_id = $9, pincode = $10
+                `UPDATE tbl_party_addresses SET address_type = $1, address_label = $2, attention_to = $3, phone = $4, address_line1 = $5, address_line2 = $6, city_id = $7, state_id = $8, country_id = $9, pincode = $10, gst_no = $14
                 WHERE address_id = $11 AND party_id = $12 AND company_id = $13 AND is_deleted = FALSE RETURNING *`,
                 [
                     address.address_type ?? null,
@@ -327,7 +339,8 @@ async function updatePartyAddresses(client, partyId, companyId, userId, addresse
                     address.pincode ?? null,
                     address.address_id,
                     partyId,
-                    companyId
+                    companyId,
+                    resolveAddressGstNo(address, partyGstNo)
                 ]
             );
 
@@ -339,8 +352,8 @@ async function updatePartyAddresses(client, partyId, companyId, userId, addresse
 
         else {
             const insertResult = await client.query(
-                `INSERT INTO tbl_party_addresses(party_id, address_type, address_label, attention_to, phone, address_line1, address_line2, city_id, state_id, country_id, pincode, company_id, user_id)
-                VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING *`,
+                `INSERT INTO tbl_party_addresses(party_id, address_type, address_label, attention_to, phone, address_line1, address_line2, city_id, state_id, country_id, pincode, company_id, user_id, gst_no)
+                VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING *`,
                 [
                     partyId,
                     address.address_type ?? null,
@@ -354,7 +367,8 @@ async function updatePartyAddresses(client, partyId, companyId, userId, addresse
                     blankToNull(address.country_id),
                     address.pincode ?? null,
                     companyId,
-                    userId
+                    userId,
+                    resolveAddressGstNo(address, partyGstNo)
                 ]
             );
             savedAddresses.push(insertResult.rows[0]);

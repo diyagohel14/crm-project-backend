@@ -141,3 +141,19 @@ test("an exported file has every address and contact and can be imported elsewhe
   assert.equal(creates[0].contact.name, "Raj");
   assert.equal(creates[1].address, null);
 });
+
+test("the address GST number is imported and exported separately from the party's", async () => {
+  const parsed = await csv("Party Name,GST No,Address GST No\r\nAcme West,24AAA,27BBB\r\n");
+  assert.deepEqual(parsed.unknownHeaders, []);
+  const { creates, errors } = validatePartyRows(parsed.rows, masters);
+  assert.deepEqual(errors, []);
+  assert.equal(creates[0].party.gst_no, "24AAA");
+  assert.equal(creates[0].address.gst_no, "27BBB");
+
+  const buffer = await buildPartyExport({ parties: [
+    { party_code: "C1", party_name: "Acme West", gst_no: "24AAA", addresses: [{ address_type: "billing", address_gst_no: "27BBB" }], contacts: [] },
+  ] });
+  const again = validatePartyRows((await parsePartyFile(buffer, { partyType: "CUSTOMER" })).rows, masters);
+  assert.equal(again.creates[0].party.gst_no, "24AAA");
+  assert.equal(again.creates[0].address.gst_no, "27BBB");
+});

@@ -39,6 +39,8 @@ export const PARTY_COLUMNS = [
   { header: "Address Label", key: "address_label", group: "address", type: "text", maxLength: 50, width: 18, note: "For example Head Office." },
   { header: "Attention To", key: "attention_to", group: "address", type: "text", maxLength: 100, width: 20 },
   { header: "Address Phone", key: "address_phone", group: "address", type: "text", maxLength: 20, ...PHONE, width: 16 },
+  { header: "Address GST No", key: "address_gst_no", group: "address", type: "text", maxLength: 100, width: 20,
+    note: "If blank, a Billing or Both address uses the party's GST No." },
   { header: "Address Line 1", key: "address_line1", group: "address", type: "text", maxLength: 255, width: 32 },
   { header: "Address Line 2", key: "address_line2", group: "address", type: "text", maxLength: 255, width: 32 },
   // Country before State before City: each is looked up inside the one before it.
@@ -213,7 +215,7 @@ export function validatePartyRows(rows, masters) {
       },
       address: hasAddress ? {
         address_type: (v.address_type ?? "both").toLowerCase(), address_label: v.address_label, attention_to: v.attention_to,
-        phone: v.address_phone, address_line1: v.address_line1, address_line2: v.address_line2,
+        phone: v.address_phone, gst_no: v.address_gst_no, address_line1: v.address_line1, address_line2: v.address_line2,
         city_id: v.city_id, state_id: v.state_id, country_id: v.country_id, pincode: v.pincode,
       } : null,
       contact: hasContact ? { name: v.contact_name ?? v.party_name, email: v.contact_email, phone: v.contact_phone } : null,

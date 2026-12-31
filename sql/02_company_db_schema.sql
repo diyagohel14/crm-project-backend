@@ -994,6 +994,7 @@ CREATE TABLE IF NOT EXISTS tbl_party_addresses (
     address_label    VARCHAR(50),                     -- e.g. "Main Warehouse", "Head Office"
     attention_to     VARCHAR(100),                      -- contact person at this address
     phone            VARCHAR(20),
+    gst_no           VARCHAR(100),                      -- blank on a billing/both address = saved as the party's gst_no
     address_line1    VARCHAR(255),
     address_line2    VARCHAR(255),
     city_id          INTEGER REFERENCES city_mst(city_id),
